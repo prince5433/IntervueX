@@ -27,6 +27,7 @@ import { currentUser } from "@clerk/nextjs/server";
 // db: Prisma DB client — database operations ke liye
 import { db } from "@/lib/prisma";
 import { getBillingAccount } from "@/lib/checkUser";
+import { validateAvailabilityDates } from "@/lib/availabilityTime";
 
 // StreamClient: Stream.io Node.js SDK — server-side video call management ke liye
 import { StreamClient } from "@stream-io/node-sdk";
@@ -104,6 +105,8 @@ export const bookSlot = async ({ interviewerId, startTime, endTime }) => {
   // Step 1: Auth check — kaun book kar raha hai
   const user = await currentUser();
   if (!user) throw new Error("Unauthorized"); // logged out user → block
+  const { start } = validateAvailabilityDates(startTime, endTime);
+  if (start <= new Date()) throw new Error("This slot has already started. Please select a future slot.");
 
   // ── Step 2: Rate Limit Check ──────────────────────────────────────────────
   // request() → current HTTP request object Arcjet ke liye
@@ -220,6 +223,7 @@ export const bookSlot = async ({ interviewerId, startTime, endTime }) => {
   // Agar koi bhi step fail ho → sab rollback → no partial state.
   try {
     const booking = await db.$transaction(async (tx) => {
+      if (start <= new Date()) throw new Error("This slot has already started. Please select a future slot.");
       // 0. Conflict check INSIDE transaction to prevent race conditions
       //   existing.startTime < newEndTime   (existing booking ne naye slot ka end time cross kiya)
       //   AND existing.endTime > newStartTime (existing booking naye slot se pehle start nahi hui)

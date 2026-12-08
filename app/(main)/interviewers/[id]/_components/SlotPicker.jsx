@@ -32,34 +32,28 @@ export default function SlotPicker({
   userCredits,
 }) {
   const router = useRouter();
-  const dates = useMemo(() => generateDates(DAYS_AHEAD), []);
   const availability = interviewer.availabilities?.[0];
-  const [selectedDate, setSelectedDate] = useState(dates[0]);
+  const [now, setNow] = useState(null);
+  const [selectedDateKey, setSelectedDateKey] = useState(null);
+  const [showPast, setShowPast] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
 
   const summaryRef = useRef(null);
 
-  // Auto-advance to the first date that has available future slots
-  // so users see 45-min slots by default instead of an empty "Today" tab.
+  // Initialize after hydration: the server timezone may differ from the browser.
+  // Keep slots fresh while this page stays open and when returning to the tab.
   useEffect(() => {
-    if (!availability) return;
-    // Note: default selected date ko first "bookable" day par le jaate hain,
-    // warna user ko often empty today tab dikh sakta hai.
-    for (const d of dates) {
-      const daySlots = generateSlots(
-        d,
-        availability.startTime,
-        availability.endTime,
-        interviewer.bookingsAsInterviewer ?? [],
-        SLOT_DURATION_MINUTES
-      );
-      if (daySlots.length > 0) {
-        setSelectedDate(d);
-        return;
-      }
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    const tick = () => setNow(new Date());
+    const onFocus = () => { tick(); router.refresh(); };
+    tick();
+    const timer = window.setInterval(tick, 15000);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [router]);
   useEffect(() => {
     if (selectedSlot && summaryRef.current) {
       summaryRef.current.scrollIntoView({
@@ -74,16 +68,25 @@ export default function SlotPicker({
   // Note: affordability gate - insufficient credits pe booking confirm nahi karne dena.
   const canAfford = userCredits >= interviewerCredits;
 
-  const slots = useMemo(() => {
-    if (!availability) return [];
-    return generateSlots(
-      selectedDate,
-      availability.startTime,
-      availability.endTime,
-      interviewer.bookingsAsInterviewer ?? [],
-      SLOT_DURATION_MINUTES
-    );
-  }, [selectedDate, availability, interviewer.bookingsAsInterviewer]);
+  const days = useMemo(() => {
+    if (!availability || !now) return [];
+    return generateDates(DAYS_AHEAD, now).map((date) => ({
+      date,
+      slots: generateSlots(date, availability.startTime, availability.endTime,
+        interviewer.bookingsAsInterviewer ?? [], SLOT_DURATION_MINUTES,
+        { now, includePast: true }),
+    }));
+  }, [now, availability, interviewer.bookingsAsInterviewer]);
+  // Default to the first day with an actually bookable slot, preserving a
+  // manually selected Today tab so its earlier times can still be inspected.
+  const selectedDay = days.find((day) => day.date.toDateString() === selectedDateKey)
+    ?? days.find((day) => day.slots.some((slot) => slot.available)) ?? days[0];
+  const selectedDate = selectedDay?.date;
+  const allSlots = selectedDay?.slots ?? [];
+  const slots = allSlots.filter((slot) => showPast || !slot.isPast);
+  const nextDay = days.find((day) => day.date > selectedDate && day.slots.some((slot) => slot.available));
+  const activeSelectedSlot = allSlots.find((slot) => slot.available &&
+    slot.startTime.getTime() === selectedSlot?.startTime.getTime());
   useEffect(() => {
     if (data?.success && data.streamCallId) {
       // Note: booking create hote hi user ko appointments listing pe bhej dete hain.
@@ -92,8 +95,9 @@ export default function SlotPicker({
   }, [data, router]);
 
   const handleDateChange = (date) => {
-    setSelectedDate(date);
+    setSelectedDateKey(date.toDateString());
     setSelectedSlot(null);
+    setShowPast(false);
   };
 
   const handleSlotClick = (slot) => {
@@ -109,12 +113,17 @@ export default function SlotPicker({
   };
 
   const handleConfirm = () => {
-    if (!selectedSlot) return;
+    if (!activeSelectedSlot) return;
+    if (activeSelectedSlot.startTime <= new Date()) {
+      setNow(new Date());
+      setSelectedSlot(null);
+      return;
+    }
     // Note: selected Date objects ko server action ke liye ISO string me convert karna जरूरी है.
     bookFn({
       interviewerId: interviewer.id,
-      startTime: selectedSlot.startTime.toISOString(),
-      endTime: selectedSlot.endTime.toISOString(),
+      startTime: activeSelectedSlot.startTime.toISOString(),
+      endTime: activeSelectedSlot.endTime.toISOString(),
     });
   };
 
@@ -127,6 +136,7 @@ export default function SlotPicker({
       </div>
     );
   }
+  if (!now || !selectedDate) return <p className="p-7 text-sm text-stone-400" role="status">Loading available slots…</p>;
   return (
     <>
       <UpgradeModal
@@ -159,10 +169,15 @@ export default function SlotPicker({
             </div>
           </div>
 
+          <p className="text-xs text-stone-400">
+            Daily availability: <span className="text-amber-400">{formatTime(availability.startTime)} – {formatTime(availability.endTime)}</span>
+            {" · "}{Intl.DateTimeFormat().resolvedOptions().timeZone}
+          </p>
+
           {/* Date tabs */}
           <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-none -mx-1 px-1">
-            {dates.map((date) => {
-              const label = formatDateTab(date);
+            {days.map(({ date, slots: daySlots }) => {
+              const label = formatDateTab(date, now);
               const active =
                 date.toDateString() === selectedDate.toDateString();
               return (
@@ -177,6 +192,7 @@ export default function SlotPicker({
                   }`}
                 >
                   <span className="font-medium">{label.top}</span>
+                  <span className="sr-only">{daySlots.filter((slot) => slot.available).length} available slots</span>
                   <span
                     className={`mt-0.5 ${
                       active ? "text-amber-500/70" : "text-stone-700"
@@ -191,11 +207,23 @@ export default function SlotPicker({
 
           <div className="h-px bg-white/5" />
 
+          {allSlots.some((slot) => slot.isPast) && (
+            <label className="flex items-center gap-2 text-xs text-stone-400">
+              <input type="checkbox" checked={showPast} onChange={(event) => setShowPast(event.target.checked)} className="accent-amber-400" />
+              Show earlier slots (unavailable)
+            </label>
+          )}
+
           {/* Time grid */}
           {slots.length === 0 ? (
-            <p className="text-xs text-stone-600 text-center py-4">
-              No slots in the availability window for this date.
-            </p>
+            <div className="text-center py-4" aria-live="polite">
+              <p className="text-sm text-stone-400">
+                {allSlots.length > 0
+                  ? `No future slots remain on ${formatDateTab(selectedDate, now).bottom}. This day's availability has ended or there isn't enough time for another full session.`
+                  : `This availability window has no complete ${SLOT_DURATION_MINUTES}-minute slots. The interviewer needs to update their hours.`}
+              </p>
+              {nextDay && <Button variant="outline" size="sm" className="mt-3" onClick={() => handleDateChange(nextDay.date)}>View next slots · {formatDateTab(nextDay.date, now).bottom}</Button>}
+            </div>
           ) : (
             <div className="grid grid-cols-3 gap-2">
               {slots.map((slot) => {
@@ -206,23 +234,23 @@ export default function SlotPicker({
                   <button
                     key={slot.startTime.toISOString()}
                     type="button"
-                    disabled={slot.isBooked}
+                    disabled={!slot.available}
                     onClick={() => handleSlotClick(slot)}
                     className={`relative text-xs px-2 py-2.5 rounded-xl border transition-all duration-200 ${
                       isSelected
                         ? "border-amber-400/60 bg-amber-400/15 text-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.08)]"
-                        : slot.isBooked
+                        : !slot.available
                         ? "border-white/5 bg-white/2 text-stone-700 cursor-not-allowed"
                         : "border-white/10 text-stone-400 hover:border-amber-400/30 hover:text-amber-400 hover:bg-amber-400/5 cursor-pointer"
                     }`}
                   >
                     {formatTime(slot.startTime)}
-                    {slot.isBooked && (
+                    {!slot.available && (
                       <span
                         className="absolute inset-x-0 bottom-0.5 text-center text-stone-700 leading-none"
                         style={{ fontSize: "9px" }}
                       >
-                        booked
+                        {slot.isPast ? "past" : "booked"}
                       </span>
                     )}
                   </button>
@@ -233,7 +261,7 @@ export default function SlotPicker({
         </div>
 
         {/* ── Inline confirm card ── */}
-        {selectedSlot && (
+        {activeSelectedSlot && (
           <div
             ref={summaryRef}
             className="bg-[#0f0f11] border border-amber-400/20 rounded-2xl p-6 flex flex-col gap-4"
