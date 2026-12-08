@@ -26,6 +26,7 @@ import { currentUser } from "@clerk/nextjs/server";
 
 // db: Prisma DB client — database operations ke liye
 import { db } from "@/lib/prisma";
+import { getBillingAccount } from "@/lib/checkUser";
 
 // StreamClient: Stream.io Node.js SDK — server-side video call management ke liye
 import { StreamClient } from "@stream-io/node-sdk";
@@ -115,7 +116,7 @@ export const bookSlot = async ({ interviewerId, startTime, endTime }) => {
   // ── Step 3: Parallel DB fetch — interviewee + interviewer dono ek saath ──
   // Promise.all() → dono queries simultaneously chalti hain (faster than sequential)
   const [dbUser, interviewer] = await Promise.all([
-    db.user.findUnique({ where: { clerkUserId: user.id } }),  // current user DB record
+    getBillingAccount().then((account) => account?.user),
     db.user.findUnique({ where: { id: interviewerId } }),     // target interviewer
   ]);
 

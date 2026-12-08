@@ -7,8 +7,9 @@
  * Typical Trigger: Onboarding form submit hone par client hook ke through call hota hai.
  * File Path: actions/onboarding.js
  */
-import { currentUser } from "@clerk/nextjs/server";
+import { clerkClient, currentUser } from "@clerk/nextjs/server";
 import { db } from "@/lib/prisma";
+import { syncClerkRole } from "@/lib/clerkRole";
 
 import { revalidatePath } from "next/cache";
 
@@ -56,7 +57,7 @@ export const completeOnboarding = async (data) => {
     }
 
     // Role save karte hain, interviewer ho to extra profile fields bhi persist.
-    await db.user.update({
+    const updatedUser = await db.user.update({
       where: { clerkUserId: user.id },
       data: {
         role,
@@ -70,6 +71,12 @@ export const completeOnboarding = async (data) => {
       },
     });
 
+    try {
+      await syncClerkRole(await clerkClient(), updatedUser, user);
+    } catch (error) {
+      // The next signed-in page request retries metadata synchronization.
+      console.error("Clerk role sync failed:", error.message);
+    }
     revalidatePath("/", "layout");
     return { success: true };
   } catch (error) {

@@ -11,9 +11,13 @@ import { useState } from "react";
 import { Coins } from "lucide-react";
 import UpgradeModal from "./UpgradeModal";
 import { Button } from "./ui/button";
+import { useBilling } from "./BillingProvider";
 
 export default function CreditButton({ role, credits }) {
   const [open, setOpen] = useState(false);
+  const billing = useBilling();
+  const balance = billing?.error ? "Unavailable" : billing?.loading ? "…" :
+    (role === "INTERVIEWER" ? billing?.earnedCredits : billing?.credits) ?? credits;
 
   const handleClick = () => {
     if (role === "INTERVIEWER") {
@@ -31,7 +35,7 @@ export default function CreditButton({ role, credits }) {
       >
         <Coins size={14} />
         <span className=" opacity-70">
-          {credits} {role === "INTERVIEWER" ? "Earned" : "Credits"}
+          {balance} {role === "INTERVIEWER" ? "Earned" : "Credits"}
         </span>
       </Button>
 

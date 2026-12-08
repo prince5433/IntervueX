@@ -8,8 +8,15 @@
 import { getInterviewers } from "@/actions/explore";
 import PageHeader from "@/components/reusables";
 import ExploreGrid from "./components/ExploreGrid";
+import { getCurrentUser } from "@/actions/user";
+import { redirect } from "next/navigation";
+import { roleRedirect } from "@/lib/userRoles";
 
 export default async function ExplorePage() {
+  const user = await getCurrentUser();
+  if (!user) redirect("/onboarding");
+  const destination = roleRedirect(user.role, "/explore");
+  if (destination) redirect(destination);
   const interviewers = await getInterviewers();
   return (
     <main className="min-h-screen bg-black">

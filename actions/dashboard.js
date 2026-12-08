@@ -15,6 +15,7 @@ import { createRateLimiter, checkRateLimit } from "@/lib/arcjet";
 import { Resend } from "resend";
 import { WithdrawalRequestEmail } from "@/emails/WithdrawalRequestEmail";
 import { render } from "@react-email/render";
+import { validateAvailabilityDates } from "@/lib/availabilityTime";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -34,10 +35,7 @@ export const setAvailability = async ({ startTime, endTime }) => {
   const dbUser = await db.user.findUnique({ where: { clerkUserId: user.id } });
   if (!dbUser || dbUser.role !== "INTERVIEWER") throw new Error("Forbidden");
 
-  if (!startTime || !endTime) throw new Error("Start and end time required");
-  // Note: invalid window guard - start end se pehle hi hona chahiye.
-  if (new Date(startTime) >= new Date(endTime))
-    throw new Error("Start time must be before end time");
+  const { start, end } = validateAvailabilityDates(startTime, endTime);
 
   try {
     // Note: design decision - interviewer ke liye currently single active availability window maintain hoti hai.
@@ -49,14 +47,14 @@ export const setAvailability = async ({ startTime, endTime }) => {
     if (existing) {
       await db.availability.update({
         where: { id: existing.id },
-        data: { startTime: new Date(startTime), endTime: new Date(endTime) },
+        data: { startTime: start, endTime: end },
       });
     } else {
       await db.availability.create({
         data: {
           interviewerId: dbUser.id,
-          startTime: new Date(startTime),
-          endTime: new Date(endTime),
+          startTime: start,
+          endTime: end,
           status: "AVAILABLE",
         },
       });

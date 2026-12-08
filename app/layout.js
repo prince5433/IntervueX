@@ -24,6 +24,7 @@ import "./globals.css";
 
 // Header: top navigation bar — har page pe same component
 import Header from "@/components/header";
+import { BillingProvider } from "@/components/BillingProvider";
 
 // Google Fonts: Next.js ka built-in font system — zero layout shift, self-hosted
 import { DM_Sans, Lora } from "next/font/google";
@@ -105,11 +106,13 @@ export default function RootLayout({ children }) {
           >
             {/* Header: global navigation bar — har route pe dikhega
                 async server component hai — checkUser() call karta hai inside */}
+            <BillingProvider>
             <Header />
 
             {/* main: actual page content yahan render hota hai
                 min-h-screen ensures footer neeche hi rahe even on short pages */}
             <main className="min-h-screen">{children}</main>
+            </BillingProvider>
 
             {/* Toaster: Sonner toast library ka container — richColors = color-coded toasts
                 (green for success, red for error, yellow for warning) */}

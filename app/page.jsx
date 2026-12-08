@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge"; // small badges
 import Image from "next/image"; // optimized images
 import Link from "next/link"; // client nav
 import PricingSection from "@/components/PricingSection"; // pricing UI
+import { getCurrentUser } from "@/actions/user";
 
 function MockUI({ rows = 3 }) { // tiny skeleton/demo UI
   const widths = ["w-4/5", "w-3/5", "w-2/5", "w-4/5", "w-1/2"]; // varying line widths
@@ -69,7 +70,10 @@ export function BentoCard({ icon, title, desc, children, className = "" }) { // 
   );
 }
 
-export default function LandingPage() { // main landing page component
+export default async function LandingPage() { // main landing page component
+  const user = await getCurrentUser();
+  const isInterviewer = user?.role === "INTERVIEWER";
+  const startHref = isInterviewer ? "/dashboard" : user?.role === "INTERVIEWEE" ? "/appointments" : "/onboarding";
   return (
     <div className="bg-black overflow-x-hidden">
       {/* HERO */}
@@ -93,17 +97,17 @@ export default function LandingPage() { // main landing page component
           </p>
 
           <div className="relative flex justify-center gap-2 sm:gap-4 mt-10 sm:w-auto">
-            <Link href="/onboarding">
+            <Link href={startHref}>
               <Button variant="gold" size="hero">
-                Get started
+                {isInterviewer ? "Go to dashboard" : "Get started"}
               </Button>
             </Link>
 
-            <Link href="/explore">
+            {!isInterviewer && <Link href="/explore">
               <Button variant="outline" size="hero">
                 Browse Interviewers →
               </Button>
-            </Link>
+            </Link>}
           </div>
 
           <div className="relative flex items-center justify-center gap-3 sm:gap-4 mt-8 sm:mt-16">
@@ -350,17 +354,17 @@ export default function LandingPage() { // main landing page component
           </p>
 
           <div className="flex flex-col sm:flex-row justify-center gap-4">
-            <Link href="/onboarding" className="relative">
+            <Link href={startHref} className="relative">
               <Button variant="gold" size="hero">
-                Get started
+                {isInterviewer ? "Go to dashboard" : "Get started"}
               </Button>
             </Link>
 
-            <Link href="/explore" className="relative">
+            {!isInterviewer && <Link href="/explore" className="relative">
               <Button variant="outline" size="hero">
                 Browse Interviewers →
               </Button>
-            </Link>
+            </Link>}
           </div>
         </div>
       </section>

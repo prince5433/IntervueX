@@ -8,7 +8,8 @@
     "start": "next start",
     "postinstall": "prisma generate",
     "lint": "eslint",
-    "backfill-feedback": "tsx scripts/backfill-feedback.js"
+    "backfill-feedback": "tsx scripts/backfill-feedback.js",
+    "sync-clerk-roles": "tsx scripts/sync-clerk-roles.js"
   },
   "dependencies": {
     "@arcjet/next": "^1.3.0",

@@ -7,7 +7,7 @@
  */
 import { currentUser } from "@clerk/nextjs/server";
 import { redirect, notFound } from "next/navigation";
-import { db } from "@/lib/prisma";
+import { getBillingAccount } from "@/lib/checkUser";
 import { getInterviewerProfile } from "@/actions/booking";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -25,12 +25,10 @@ export default async function InterviewerProfilePage({ params }) {
   const user = await currentUser();
   if (!user) redirect("/");
 
-  const dbUser = await db.user.findUnique({
-    where: { clerkUserId: user.id },
-    select: { role: true, credits: true },
-  });
+  const dbUser = (await getBillingAccount())?.user;
 
   if (!dbUser) redirect("/");
+  if (dbUser.role === "INTERVIEWER") redirect("/dashboard");
   if (dbUser.role === "UNASSIGNED") redirect("/onboarding");
 
   const interviewer = await getInterviewerProfile(id);

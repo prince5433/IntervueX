@@ -20,12 +20,16 @@ import AppointmentsSection from "./components/AppointmentsSection";
 import EarningsSection from "./components/EarningsSection";
 import { ClipboardList, Clock, Wallet } from "lucide-react";
 import { getCurrentUser } from "@/actions/user";
+import { roleRedirect } from "@/lib/userRoles";
 
 export default async function InterviewerDashboardPage() {
   const user = await currentUser();
   if (!user) redirect("/");
 
   const dbUser = await getCurrentUser();
+  if (!dbUser) redirect("/onboarding");
+  const destination = roleRedirect(dbUser.role, "/dashboard");
+  if (destination) redirect(destination);
 
   // Note: independent data fetches parallel me chal rahe hain,
   // isse dashboard TTFB kaafi better hota hai.

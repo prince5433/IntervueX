@@ -9,10 +9,13 @@
  */
 import { currentUser } from "@clerk/nextjs/server";
 import { db } from "@/lib/prisma";
+import { getCurrentUser } from "./user";
 
 export const getInterviewers = async () => {
   // Note: logged-in user optional hai; self-exclusion logic me use hoga.
   const user = await currentUser();
+  const appUser = user ? await getCurrentUser() : null;
+  if (appUser?.role !== "INTERVIEWEE") throw new Error("Only interviewees can browse interviewers.");
 
   try {
     // Note: listing payload intentionally selective hai,

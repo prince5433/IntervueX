@@ -26,7 +26,7 @@ export default function UpgradeModal({ open, onOpenChange, reason }) {
             <AlertCircle className="text-amber-400 ml-2 mt-1" />
             <div>
               <DialogTitle className="font-serif text-2xl">
-                Upgrade your plan
+                Your credits & plans
               </DialogTitle>
               {reason && (
                 <DialogDescription className="text-amber-400 mt-1">

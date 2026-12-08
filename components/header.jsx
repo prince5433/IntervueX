@@ -12,6 +12,7 @@ import Link from "next/link";
 import RoleRedirect from "./RoleRedirect";
 import CreditButton from "./CreditButton";
 import { CalendarDays, Users } from "lucide-react";
+import { ROLE_LABELS } from "@/lib/userRoles";
 
 const Header = async () => {
   const user = await checkUser();
@@ -63,6 +64,11 @@ const Header = async () => {
         </SignedOut>
 
         <SignedIn>
+          {user?.role && (
+            <span className="hidden md:inline-flex rounded-full border border-amber-400/20 px-2.5 py-1 text-xs text-amber-400" title={`Account role: ${ROLE_LABELS[user.role]}`}>
+              {ROLE_LABELS[user.role]}
+            </span>
+          )}
           {user?.role === "INTERVIEWER" && (
             <Button variant="ghost" asChild>
               <Link href="/dashboard">Dashboard</Link>

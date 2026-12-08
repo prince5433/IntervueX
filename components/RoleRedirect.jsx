@@ -9,33 +9,14 @@
  */
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
-
-// Routes that INTERVIEWER should NOT visit (these are interviewee-only)
-const FORBIDDEN_FOR_INTERVIEWER = ["/appointments"];
-// Routes that INTERVIEWEE should NOT visit (these are interviewer-only)
-const FORBIDDEN_FOR_INTERVIEWEE = ["/dashboard"];
+import { roleRedirect } from "@/lib/userRoles";
 
 export default function RoleRedirect({ role }) {
   const pathname = usePathname();
   const router = useRouter();
   useEffect(() => {
-    if (role === "UNASSIGNED" && pathname !== "/onboarding")
-      router.replace("/onboarding");
-    // Already onboarded users shouldn't be on /onboarding
-    if (role === "INTERVIEWER" && pathname.startsWith("/onboarding"))
-      router.replace("/dashboard");
-    if (role === "INTERVIEWEE" && pathname.startsWith("/onboarding"))
-      router.replace("/explore");
-    if (
-      role === "INTERVIEWER" &&
-      FORBIDDEN_FOR_INTERVIEWER.some((p) => pathname.startsWith(p))
-    )
-      router.replace("/dashboard");
-    if (
-      role === "INTERVIEWEE" &&
-      FORBIDDEN_FOR_INTERVIEWEE.some((p) => pathname.startsWith(p))
-    )
-      router.replace("/appointments");
+    const destination = roleRedirect(role, pathname);
+    if (destination) router.replace(destination);
   }, [role, pathname, router]);
 
   return null;

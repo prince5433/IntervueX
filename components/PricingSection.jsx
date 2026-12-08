@@ -7,30 +7,56 @@
  * Trigger: Landing/pricing/upgrade modal me render hone par.
  * File Path: components/PricingSection.jsx
  */
-import { useAuth } from "@clerk/nextjs";
-import { CheckoutButton } from "@clerk/nextjs/experimental";
+import { useEffect } from "react";
+import { useAuth, useClerk } from "@clerk/nextjs";
+import { CheckoutButton, SubscriptionDetailsButton } from "@clerk/nextjs/experimental";
+import { useRouter } from "next/navigation";
+import { useBilling } from "./BillingProvider";
 import { SignInButton } from "@clerk/nextjs";
 import { Button } from "@/components/ui/button";
 import { PLANS } from "@/lib/data";
 
 export default function PricingSection() {
-  const { has, userId } = useAuth();
+  const { userId, isLoaded } = useAuth();
+  const { session } = useClerk();
+  const router = useRouter();
+  const billing = useBilling();
+  const { refresh } = billing;
+  useEffect(() => { if (userId) void refresh(); }, [userId, refresh]);
+  const onSubscriptionComplete = async () => {
+    // A session reload failure must not prevent the authoritative wallet sync.
+    await session?.reload().catch(() => {});
+    await refresh();
+    router.refresh();
+  };
   const billingEnabled =
     process.env.NEXT_PUBLIC_CLERK_BILLING_ENABLED === "true";
 
   const isSignedIn = !!userId;
-  const isOnStarter = isSignedIn && has({ plan: "starter" });
-  const isOnPro = isSignedIn && has({ plan: "pro" });
-  const isOnFree = isSignedIn && !isOnStarter && !isOnPro;
-
-  const activePlanSlug = isOnPro
-    ? "pro"
-    : isOnStarter
-    ? "starter"
-    : isOnFree
-    ? "free"
-    : null;
+  const activePlanSlug = isSignedIn ? billing.plan : null;
+  const unavailable = !isLoaded || (isSignedIn && (billing.loading || !!billing.error));
   return (
+    <div>
+      {isSignedIn && (
+        <div className="mb-6 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4" aria-live="polite">
+          {billing.error ? (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm text-amber-300">{billing.error}</p>
+              <Button variant="outline" onClick={() => void refresh()}>Retry</Button>
+            </div>
+          ) : billing.loading ? <p className="text-sm text-stone-400">Loading your plan and credits…</p> : (
+            <>
+              <p className="font-medium text-amber-400">{billing.credits} credits available</p>
+              <p className="mt-1 text-sm text-stone-400">
+                Current plan: <span className="capitalize">{billing.plan}</span>
+                {billing.periodEnd && ` · ${billing.status === "canceled" ? "Active until" : "Renews"} ${new Date(billing.periodEnd).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}`}
+              </p>
+              {billing.credits === 0 && <p className="mt-2 text-sm text-stone-400">Your credits are used up. Monthly credits arrive on renewal. You can manage your subscription below{billing.plan === "starter" ? " or upgrade to Pro" : ""}.</p>}
+              {billing.role === "INTERVIEWER" && <p className="mt-2 text-sm text-stone-400">Interview earnings: {billing.earnedCredits} credits. Subscription credits are for interviewees.</p>}
+            </>
+          )}
+        </div>
+      )}
     <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
       {PLANS.map((plan) => {
         const isActive = activePlanSlug === plan.slug;
@@ -86,8 +112,19 @@ export default function PricingSection() {
             </ul>
 
             {/* CTA */}
-            {isActive ? (
-              // Already on this plan
+            {unavailable ? (
+              <Button disabled className="w-full">{billing.error ? "Plan status unavailable" : "Loading…"}</Button>
+            ) : isActive && plan.slug !== "free" ? (
+              <SubscriptionDetailsButton
+                for="user"
+                onSubscriptionCancel={() => void onSubscriptionComplete()}
+                subscriptionDetailsProps={{ appearance: { elements: { drawerRoot: { zIndex: 2000 } } } }}
+              >
+                <Button variant={plan.featured ? "gold" : "outline"} className="w-full">
+                  Manage current plan
+                </Button>
+              </SubscriptionDetailsButton>
+            ) : isActive ? (
               <Button
                 variant={plan.featured ? "gold" : "default"}
                 disabled
@@ -95,7 +132,7 @@ export default function PricingSection() {
               >
                 ✓ Current plan
               </Button>
-            ) : plan.planId === null ? (
+            ) : plan.slug === "free" ? (
               // Free plan — no checkout needed
               isSignedIn ? (
                 <Button
@@ -115,7 +152,9 @@ export default function PricingSection() {
             ) : isSignedIn && billingEnabled && !!plan.planId ? (
               <CheckoutButton
                 planId={plan.planId}
+                for="user"
                 planPeriod="month"
+                onSubscriptionComplete={() => void onSubscriptionComplete()}
                 checkoutProps={{
                   appearance: {
                     elements: {
@@ -169,6 +208,7 @@ export default function PricingSection() {
           </div>
         );
       })}
+    </div>
     </div>
   );
 }

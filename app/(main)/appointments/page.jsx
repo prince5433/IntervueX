@@ -13,6 +13,8 @@ import { AppointmentCard } from "@/components/AppointmentCard";
 import PageHeader from "@/components/reusables";
 import { Button } from "@/components/ui/button";
 import { CalendarDays } from "lucide-react";
+import { getCurrentUser } from "@/actions/user";
+import { roleRedirect } from "@/lib/userRoles";
 
 const RECORDING_STATUS_MESSAGES = {
   processing:
@@ -26,6 +28,10 @@ const RECORDING_STATUS_MESSAGES = {
 export default async function MyAppointmentsPage({ searchParams }) {
   const { userId } = await auth();
   if (!userId) redirect("/");
+  const user = await getCurrentUser();
+  if (!user) redirect("/onboarding");
+  const destination = roleRedirect(user.role, "/appointments");
+  if (destination) redirect(destination);
 
   const appointments = await getIntervieweeAppointments();
   const now = new Date();
