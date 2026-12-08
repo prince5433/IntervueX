@@ -22,7 +22,9 @@ import { ClipboardList, Clock, Wallet } from "lucide-react";
 import { getCurrentUser } from "@/actions/user";
 import { roleRedirect } from "@/lib/userRoles";
 
-export default async function InterviewerDashboardPage() {
+export default async function InterviewerDashboardPage({ searchParams }) {
+  const requestedTab = (await searchParams)?.tab;
+  const defaultTab = ["appointments", "availability", "earnings"].includes(requestedTab) ? requestedTab : "earnings";
   const user = await currentUser();
   if (!user) redirect("/");
 
@@ -68,7 +70,7 @@ export default async function InterviewerDashboardPage() {
 
       {/* Tabbed content */}
       <div className="max-w-6xl mx-auto px-8 py-10">
-        <Tabs defaultValue="earnings">
+        <Tabs key={defaultTab} defaultValue={defaultTab}>
           <TabsList className="bg-[#0f0f11] border border-white/10 mb-8 w-full">
             <TabsTrigger value="earnings" className="p-5">
               <Wallet size={16} className="text-amber-400" /> Earnings

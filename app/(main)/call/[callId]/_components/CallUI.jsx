@@ -7,7 +7,7 @@
  * Trigger: CallRoom ke andar successful join ke baad render.
  * File Path: app/(main)/call/[callId]/_components/CallUI.jsx
  */
-import { useEffect, useCallback, useState } from "react";
+import { useEffect, useCallback, useState, useRef } from "react";
 
 // Stream Video
 import {
@@ -34,6 +34,8 @@ import "stream-chat-react/dist/css/v2/index.css";
 import { Badge } from "@/components/ui/badge";
 import { MessageSquare, Sparkles, Loader2 } from "lucide-react";
 import AIQuestionsPanel from "./AIQuestions";
+import { endInterview } from "@/actions/call";
+import { Button } from "@/components/ui/button";
 
 // ─── Call UI (inside StreamCall context) ─────────────────────────────────────
 
@@ -50,23 +52,32 @@ export default function CallUI({
   const call = useCall();
   const callingState = useCallCallingState();
   const [activeTab, setActiveTab] = useState("chat");
+  const [ending, setEnding] = useState(false);
+  const [endError, setEndError] = useState(null);
+  const finishing = useRef(false);
 
-  // Auto-stop recording before leaving
+  // The hang-up control ends this interview for both participants. Completion
+  // is persisted before navigating, independently of recording/AI processing.
   const handleLeave = useCallback(async () => {
+    if (finishing.current) return;
+    finishing.current = true;
+    setEnding(true);
+    setEndError(null);
     try {
-      if (call) {
-        const isRecording = call.state?.recording;
-        if (isRecording) {
-          // Note: interviewer/user abrupt leave par recording abruptly कट na ho,
-          // isliye pehle explicit stop attempt.
-          await call.stopRecording().catch(() => {});
-        }
-        await call.leave().catch(() => {});
-      }
-    } finally {
+      await endInterview(callId);
+      await call?.leave().catch(() => {});
       onLeave();
+    } catch (error) {
+      setEndError(error.message || "Unable to finish the interview. Please retry.");
+      finishing.current = false;
+      setEnding(false);
     }
-  }, [call, onLeave]);
+  }, [call, callId, onLeave]);
+
+  useEffect(() => {
+    if (!call) return;
+    return call.on("call.ended", () => { void handleLeave(); });
+  }, [call, handleLeave]);
 
   // ── Chat client — same token works for both Video + Chat SDKs ──
   // Note: Stream ecosystem me same user token ko chat + video dono me reuse kar rahe hain.
@@ -102,10 +113,11 @@ export default function CallUI({
     };
   }, [chatClient, callId, booking]);
 
-  if (callingState === CallingState.LEFT) {
+  if (ending || callingState === CallingState.LEFT) {
     return (
       <div className="min-h-screen bg-[#0a0a0b] flex flex-col items-center justify-center gap-3">
-        <p className="text-stone-400 text-sm">Leaving call…</p>
+        <p className="text-stone-400 text-sm">{endError || "Finishing interview…"}</p>
+        {endError && <Button onClick={() => void handleLeave()}>Retry</Button>}
       </div>
     );
   }
@@ -140,6 +152,8 @@ export default function CallUI({
           <StreamTheme>
             <SpeakerLayout participantBarPosition="bottom" />
             <CallControls onLeave={handleLeave} />
+            <p className="text-center text-xs text-stone-500 pb-2">Hanging up ends this interview for both participants.</p>
+            {endError && <p role="alert" className="text-center text-sm text-red-400">{endError}</p>}
           </StreamTheme>
         </div>
 

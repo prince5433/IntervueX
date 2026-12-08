@@ -10,15 +10,11 @@
 import { AppointmentCard } from "@/components/AppointmentCard";
 import { GrayTitle } from "@/components/reusables";
 import { ClipboardList } from "lucide-react";
+import { partitionAppointments } from "@/lib/appointments";
 
 export default function AppointmentsSection({ appointments }) {
   const now = new Date();
-  const scheduled = appointments.filter(
-    (a) => a.status === "SCHEDULED" && new Date(a.startTime) > now
-  );
-  const past = appointments.filter(
-    (a) => a.status !== "SCHEDULED" || new Date(a.endTime) <= now
-  );
+  const { scheduled, past } = partitionAppointments(appointments, now);
   return (
     <section className="flex flex-col gap-6">
       <div className="bg-[#0f0f11] border border-white/10 rounded-2xl p-8">
@@ -45,7 +41,7 @@ export default function AppointmentsSection({ appointments }) {
           {scheduled.length > 0 && (
             <div className="flex flex-col gap-4">
               <p className="text-xs font-semibold text-stone-500 tracking-widest uppercase">
-                Upcoming ({scheduled.length})
+                Upcoming & ongoing ({scheduled.length})
               </p>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 {scheduled.map((b) => (

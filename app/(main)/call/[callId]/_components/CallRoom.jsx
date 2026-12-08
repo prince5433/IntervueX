@@ -81,7 +81,8 @@ export default function CallRoom({
   ]);
 
   const handleLeave = useCallback(() => {
-    router.push(isInterviewer ? "/dashboard" : "/appointments");
+    router.push(isInterviewer ? "/dashboard?tab=appointments" : "/appointments");
+    router.refresh();
   }, [isInterviewer, router]);
 
   if (!videoClient || !call) {

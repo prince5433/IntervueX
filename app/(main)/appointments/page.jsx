@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { CalendarDays } from "lucide-react";
 import { getCurrentUser } from "@/actions/user";
 import { roleRedirect } from "@/lib/userRoles";
+import { partitionAppointments } from "@/lib/appointments";
 
 const RECORDING_STATUS_MESSAGES = {
   processing:
@@ -35,12 +36,7 @@ export default async function MyAppointmentsPage({ searchParams }) {
 
   const appointments = await getIntervieweeAppointments();
   const now = new Date();
-  const scheduled = appointments.filter(
-    (a) => a.status === "SCHEDULED" && new Date(a.startTime) > now
-  );
-  const past = appointments.filter(
-    (a) => a.status !== "SCHEDULED" || new Date(a.endTime) <= now
-  );
+  const { scheduled, past } = partitionAppointments(appointments, now);
 
   const recordingStatus = (await searchParams)?.recording;
   const recordingMessage =
@@ -90,7 +86,7 @@ export default async function MyAppointmentsPage({ searchParams }) {
           <div className="flex flex-col gap-5">
             <div className="flex items-center gap-4">
               <p className="text-xs font-semibold text-stone-500 tracking-widest uppercase">
-                Upcoming ({scheduled.length})
+                Upcoming & ongoing ({scheduled.length})
               </p>
               <div className="flex-1 h-px bg-white/5" />
             </div>

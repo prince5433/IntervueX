@@ -27,6 +27,18 @@ import { db } from "@/lib/prisma";
 
 // StreamClient: Stream.io server-side SDK — token generation ke liye
 import { StreamClient } from "@stream-io/node-sdk";
+import { revalidatePath } from "next/cache";
+import { finishInterview } from "@/lib/interviewCompletion";
+
+export async function endInterview(callId) {
+  const user = await currentUser();
+  const stream = new StreamClient(process.env.NEXT_PUBLIC_STREAM_API_KEY, process.env.STREAM_SECRET_KEY);
+  const result = await finishInterview({ db, stream, callId, userId: user?.id });
+  revalidatePath("/appointments");
+  revalidatePath("/dashboard");
+  revalidatePath(`/call/${callId}`);
+  return result;
+}
 
 // ── MAIN EXPORT: getCallData ──────────────────────────────────────────────────
 // callId: URL se aya hua unique Stream call identifier (e.g. "mock_1234567_k3f9x")
@@ -75,6 +87,10 @@ export const getCallData = async (callId) => {
 
   // Agar na interviewer hai na interviewee → unauthorized (third party trying to sneak in)
   if (!isInterviewer && !isInterviewee) return { error: "Forbidden" };
+  if (booking.status !== "SCHEDULED") return {
+    error: "Call unavailable",
+    redirectTo: isInterviewer ? "/dashboard?tab=appointments" : "/appointments",
+  };
 
   // Step 4: Stream Client setup (server-side only)
   // NEXT_PUBLIC_STREAM_API_KEY: public key (safe to expose, already public)

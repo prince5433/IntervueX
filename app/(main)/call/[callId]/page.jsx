@@ -23,6 +23,7 @@ export default async function CallPage({ params }) {
   if (result.error === "Forbidden") {
     redirect("/");
   }
+  if (result.error === "Call unavailable") redirect(result.redirectTo);
 
   const { token, isInterviewer, currentUser, booking } = result;
   return (

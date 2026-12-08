@@ -169,6 +169,9 @@ export function AppointmentCard({ booking, mode, isPast = false }) {
             </p>
           </div>
         )}
+        {status === "COMPLETED" && !feedback && (
+          <p className="text-xs text-stone-400">Interview completed. Recording and AI feedback are processing.</p>
+        )}
 
         {(streamCallId || recordingUrl || feedback || isPast) && (
           <div className="flex items-center gap-2 flex-wrap pt-1">

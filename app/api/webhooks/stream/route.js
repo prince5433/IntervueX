@@ -6,6 +6,10 @@
  * File Path: app/api/webhooks/stream/route.js
  */
 import { db } from "@/lib/prisma";
+import { StreamClient } from "@stream-io/node-sdk";
+import { revalidatePath } from "next/cache";
+import { markInterviewCompleted } from "@/lib/interviewCompletion";
+import { parseStreamWebhook, streamCallIdFromEvent } from "@/lib/streamWebhook";
 import {
   transcribeWithDeepgram,
   buildTranscriptFromStreamJsonl,
@@ -13,23 +17,32 @@ import {
 } from "@/lib/feedbackPipeline";
 
 export async function POST(request) {
-  const body = await request.json();
+  if (!process.env.STREAM_SECRET_KEY || !process.env.NEXT_PUBLIC_STREAM_API_KEY) {
+    return Response.json({ error: "Stream is not configured" }, { status: 500 });
+  }
+  const stream = new StreamClient(process.env.NEXT_PUBLIC_STREAM_API_KEY, process.env.STREAM_SECRET_KEY);
+  let body;
+  try {
+    body = parseStreamWebhook(stream, await request.text(), request.headers.get("x-signature"));
+  } catch (error) {
+    return Response.json({ error: "Invalid webhook" }, { status: error instanceof SyntaxError ? 400 : 401 });
+  }
   const eventType = body.type;
 
   console.log(`\n[stream-webhook] <- Received event: ${eventType}`);
 
-  // Sirf in do events par processing karni hai.
+  // Call completion must not wait for the later recording/transcription events.
   if (
     eventType !== "call.transcription_ready" &&
-    eventType !== "call.recording_ready"
+    eventType !== "call.recording_ready" &&
+    eventType !== "call.ended"
   ) {
     console.log(`[stream-webhook] Ignoring event type: ${eventType}`);
     return Response.json({ ok: true });
   }
 
   // Stream kabhi namespace ke saath id bhejta hai (default:callId), DB me plain id store hai.
-  const callCid = body.call_cid ?? "";
-  const streamCallId = callCid.includes(":") ? callCid.split(":")[1] : callCid;
+  const streamCallId = streamCallIdFromEvent(body);
 
   if (!streamCallId) {
     console.log("[stream-webhook] Missing streamCallId, skipping");
@@ -37,6 +50,12 @@ export async function POST(request) {
   }
 
   try {
+    if (eventType === "call.ended") {
+      await markInterviewCompleted(db, streamCallId);
+      revalidatePath("/appointments");
+      revalidatePath("/dashboard");
+      return Response.json({ ok: true });
+    }
     const booking = await db.booking.findUnique({
       where: { streamCallId },
       include: {
@@ -124,6 +143,7 @@ export async function POST(request) {
     return Response.json({ ok: true });
   } catch (err) {
     console.error(`[stream-webhook] Error on ${eventType}:`, err);
+    if (eventType === "call.ended") return Response.json({ error: "Completion failed" }, { status: 500 });
     // 200 return rakha hai taaki repeated retries se duplicate writes escalate na hon.
     return Response.json({ ok: true });
   }
